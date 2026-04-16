@@ -126,6 +126,11 @@ impl PackageDetail {
     /// provides instant `id`, `name`, `version`, and `source` before the async call returns,
     /// while the full response fills in `publisher`, `description`, `homepage`, and `license`.
     /// If winget returns empty values for any field, the stub's values are preserved.
+    ///
+    /// `winget show` reports the latest package version, which can differ from the
+    /// currently installed version shown in list/upgrade views. To keep the detail
+    /// panel consistent with the selected row, we preserve `base.version` whenever it
+    /// is available.
     pub fn merge_over(self, base: &PackageDetail) -> PackageDetail {
         let pick = |fresh: String, fallback: &String| -> String {
             if fresh.is_empty() {
@@ -134,10 +139,15 @@ impl PackageDetail {
                 fresh
             }
         };
+        let version = if base.version.is_empty() {
+            self.version
+        } else {
+            base.version.clone()
+        };
         PackageDetail {
             id: pick(self.id, &base.id),
             name: pick(self.name, &base.name),
-            version: pick(self.version, &base.version),
+            version,
             source: pick(self.source, &base.source),
             publisher: pick(self.publisher, &base.publisher),
             description: pick(self.description, &base.description),
@@ -332,7 +342,7 @@ mod tests {
         let merged = fresh.merge_over(&base);
         assert_eq!(merged.id, "Google.Chrome");
         assert_eq!(merged.name, "Google Chrome");
-        assert_eq!(merged.version, "132.0");
+        assert_eq!(merged.version, "1.0");
         assert_eq!(merged.publisher, "Google LLC");
         assert_eq!(merged.source, "winget");
     }
@@ -378,6 +388,17 @@ mod tests {
         };
         let merged = fresh.merge_over(&base);
         assert_eq!(merged.release_notes_url, "https://example.com/releases/v2");
+    }
+
+    #[test]
+    fn merge_over_uses_fresh_version_when_base_version_missing() {
+        let fresh = PackageDetail {
+            version: "2.0.23".to_string(),
+            ..PackageDetail::default()
+        };
+        let base = PackageDetail::default();
+        let merged = fresh.merge_over(&base);
+        assert_eq!(merged.version, "2.0.23");
     }
 
     // ── SortField / SortDir ───────────────────────────────────────────────────
